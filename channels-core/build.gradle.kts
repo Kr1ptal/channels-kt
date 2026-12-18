@@ -25,3 +25,9 @@ kotlin {
         }
     }
 }
+
+// AllocationTest counts the bytes a path allocates. Whether the JIT's escape analysis removes a short-lived object
+// depends on how far the caller inlines, so the tests turn it off and see every allocation the code makes.
+tasks.named<Test>("jvmTest") {
+    jvmArgs("-XX:-DoEscapeAnalysis")
+}
