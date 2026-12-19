@@ -57,9 +57,9 @@ class BroadcastChannel<T : Any>(
 
         var success = false
 
-        // need to use for-each iterator in case elements get removed
-        for (sub in currentSubs) {
-            val wasSent = sub.offer(element)
+        // the list never changes, (un)subscribing replaces it; by index, since an iterator is allocated on each offer
+        for (i in currentSubs.indices) {
+            val wasSent = currentSubs[i].offer(element)
             success = success || wasSent
         }
 

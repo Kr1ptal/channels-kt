@@ -28,9 +28,10 @@ class NotificationHandle(channelState: ChannelState) : PlatformNotification(chan
             suspendedReceiver.getAndSet(null)?.resume(Unit)
         }
 
-        // Notify any explicitly registered callbacks.
-        for (callback in callbacks.value) {
-            callback.invoke()
+        // Notify any explicitly registered callbacks; by index, since an iterator is allocated on each signal.
+        val callbacks = callbacks.value
+        for (i in callbacks.indices) {
+            callbacks[i].invoke()
         }
     }
 
