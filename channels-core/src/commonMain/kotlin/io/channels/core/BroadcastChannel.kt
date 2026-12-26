@@ -4,7 +4,6 @@ import co.touchlab.stately.collections.ConcurrentMutableMap
 import kotlinx.atomicfu.AtomicRef
 import kotlinx.atomicfu.atomic
 import kotlinx.atomicfu.update
-import kotlin.concurrent.Volatile
 import kotlin.jvm.JvmStatic
 
 /**
@@ -18,12 +17,7 @@ class BroadcastChannel<T : Any>(
     private val subscriptions: AtomicRef<List<Channel<T>>> = atomic(emptyList())
     private val closed = atomic<Closed?>(null)
 
-    @Volatile
-    private var seqLock = 0
-
     override fun subscribe(): ChannelReceiver<T> {
-        seqLock++
-
         val id = id.getAndIncrement()
         val onClose = unsub@{
             val sub = idToSubscription.remove(id) ?: return@unsub
@@ -38,9 +32,10 @@ class BroadcastChannel<T : Any>(
         } else {
             idToSubscription[id] = ret
             subscriptions.update { it + ret }
-        }
 
-        seqLock++
+            // Re-check after registering: close() may have read the subscriptions before this one was added.
+            if (isClosed) ret.close(closeCause)
+        }
 
         return ret
     }
@@ -77,21 +72,10 @@ class BroadcastChannel<T : Any>(
      * */
     override fun close(cause: Throwable?) {
         if (closed.compareAndSet(null, Closed(cause))) {
-            while (true) {
-                val seq = seqLock
-                if (seq and 1 != 0) {
-                    continue
-                }
-
-                // need to use for-each iterator in case elements get removed
-                val subscriptions = this@BroadcastChannel.subscriptions.value
-                for (sub in subscriptions) {
-                    sub.close(cause)
-                }
-
-                if (seq == seqLock) {
-                    break
-                }
+            // A subscriber missing from this list registers after `closed` was set, so it sees that and closes itself.
+            // Need to use for-each iterator in case elements get removed.
+            for (sub in subscriptions.value) {
+                sub.close(cause)
             }
         }
     }
