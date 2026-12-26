@@ -30,6 +30,15 @@ interface ChannelSender<in T : Any> : ChannelState, AutoCloseable {
      * method is non-blocking.
      * */
     fun offer(element: T): Boolean
+
+    /**
+     * Close the channel because of [cause], which is then available as [closeCause]. A null [cause] is the same as
+     * [close]. Only the first close has an effect; a later one doesn't change the cause.
+     *
+     * The default implementation calls [close] and drops [cause]. Implementations that can store it should override
+     * this function together with [closeCause].
+     * */
+    fun close(cause: Throwable?) = close()
 }
 
 /**
@@ -63,7 +72,10 @@ interface ChannelReceiver<out T : Any> : PlatformChannelReceiver<T> {
         }
     }
 
-    /** Wrap this receiver in a coroutine [ReceiveChannel]. */
+    /**
+     * Wrap this receiver in a coroutine [ReceiveChannel]. If this receiver was closed with a cause, the returned channel
+     * is closed with it too, so receiving from it fails with the cause after the remaining elements.
+     * */
     fun asCoroutineReceiver(ctx: CoroutineContext = Dispatchers.Default): ReceiveChannel<T> {
         val result = Channel<@UnsafeVariance T>(RENDEZVOUS)
 
@@ -71,7 +83,7 @@ interface ChannelReceiver<out T : Any> : PlatformChannelReceiver<T> {
             try {
                 forEachSuspend(result::send)
             } finally {
-                result.close()
+                result.close(closeCause)
                 close()
             }
         }
@@ -79,8 +91,14 @@ interface ChannelReceiver<out T : Any> : PlatformChannelReceiver<T> {
         return result
     }
 
-    /** Convert this receiver into a coroutine [Flow]. */
-    fun asFlow(): Flow<T> = flow { forEachSuspend { emit(it) } }
+    /**
+     * Convert this receiver into a coroutine [Flow]. If this receiver was closed with a cause, the flow throws it after
+     * emitting the remaining elements.
+     * */
+    fun asFlow(): Flow<T> = flow {
+        forEachSuspend { emit(it) }
+        closeCause?.let { throw it }
+    }
 
     /**
      * Remove and return the next element from the channel, or null if the channel is empty. This method will never
@@ -113,6 +131,17 @@ interface ChannelState {
      * Return whether the channel is closed.
      * */
     val isClosed: Boolean
+
+    /**
+     * The cause this channel was closed with, or null if it is open or was closed without one. The cause is visible to
+     * any thread that observes [isClosed] as true. It doesn't affect consumption: remaining elements can still be
+     * received.
+     *
+     * The default implementation always returns null, even if the channel was closed with a cause. Implementations
+     * that wrap another channel should return its cause.
+     * */
+    val closeCause: Throwable?
+        get() = null
 
     /**
      * Current channel size.

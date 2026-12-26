@@ -11,7 +11,7 @@ class QueueChannel<T : Any>(
     private val queue: Queue<T>,
     private val onClose: () -> Unit = {},
 ) : Channel<T> {
-    private val closed = atomic(false)
+    private val closed = atomic<Closed?>(null)
 
     override val notificationHandle = NotificationHandle(this)
 
@@ -24,8 +24,10 @@ class QueueChannel<T : Any>(
         return false
     }
 
-    override fun close() {
-        if (closed.compareAndSet(false, true)) {
+    override fun close() = close(null)
+
+    override fun close(cause: Throwable?) {
+        if (closed.compareAndSet(null, Closed(cause))) {
             onClose.invoke()
             notificationHandle.signalStateChange()
         }
@@ -36,7 +38,10 @@ class QueueChannel<T : Any>(
     }
 
     override val isClosed: Boolean
-        get() = closed.value
+        get() = closed.value != null
+
+    override val closeCause: Throwable?
+        get() = closed.value?.cause
 
     override val size: Int
         get() = queue.size

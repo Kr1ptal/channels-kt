@@ -14,6 +14,9 @@ class BlockingStrategyReceiver<T : Any>(
     override val isClosed: Boolean
         get() = delegate.isClosed
 
+    override val closeCause: Throwable?
+        get() = delegate.closeCause
+
     override val size: Int
         get() = delegate.size
 

@@ -2,6 +2,7 @@ package io.channels.core
 
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.types.shouldBeSameInstanceAs
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.ThreadFactory
@@ -233,6 +234,25 @@ class BlockingChannelTest : FunSpec({
                 it.take() shouldBe "hello"
                 it.take() shouldBe null
             }
+        }
+
+        test("$name blocking strategy drains a channel closed with a cause and exposes it") {
+            val cause = IllegalStateException("failed")
+            val channel = QueueChannel.spscUnbounded<String>()
+            val receiver = wrap(channel.map { it.uppercase() }).filter { true }
+            val elements = mutableListOf<String>()
+            val producer = thread {
+                channel.offer("hello")
+                channel.offer("world")
+                channel.close(cause)
+            }
+
+            receiver.forEach { elements.add(it) }
+
+            producer.join()
+            elements shouldBe listOf("HELLO", "WORLD")
+            receiver.take() shouldBe null
+            receiver.closeCause shouldBeSameInstanceAs cause
         }
     }
 })

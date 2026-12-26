@@ -34,6 +34,9 @@ class FilterChannel<T : Any>(
     override val isClosed: Boolean
         get() = parent.isClosed
 
+    override val closeCause: Throwable?
+        get() = parent.closeCause
+
     override val size: Int
         get() = parent.size
 
