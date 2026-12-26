@@ -21,9 +21,18 @@ class OneShotChannel<T : Any> @JvmOverloads constructor(value: T? = null) : Chan
         return false
     }
 
-    override fun close() {
-        if (state.getAndSet(CONSUMED) !== CONSUMED) {
-            notificationHandle.signalStateChange()
+    override fun close() = close(null)
+
+    /** Closes the channel with [cause]. Like [close], this discards an element that was not received yet. */
+    override fun close(cause: Throwable?) {
+        val closed = Closed(cause)
+        while (true) {
+            val current = state.value
+            if (current is Closed) return
+            if (state.compareAndSet(current, closed)) {
+                notificationHandle.signalStateChange()
+                return
+            }
         }
     }
 
@@ -31,7 +40,7 @@ class OneShotChannel<T : Any> @JvmOverloads constructor(value: T? = null) : Chan
     override fun poll(): T? {
         while (true) {
             val current = state.value
-            if (current == null || current === CONSUMED) {
+            if (current == null || current is Closed) {
                 return null
             }
             if (state.compareAndSet(current, CONSUMED)) {
@@ -41,15 +50,18 @@ class OneShotChannel<T : Any> @JvmOverloads constructor(value: T? = null) : Chan
     }
 
     override val isClosed: Boolean
-        get() = state.value === CONSUMED
+        get() = state.value is Closed
+
+    override val closeCause: Throwable?
+        get() = (state.value as? Closed)?.cause
 
     override val size: Int
         get() {
             val ret = state.value
-            return if (ret == null || ret === CONSUMED) 0 else 1
+            return if (ret == null || ret is Closed) 0 else 1
         }
 
     companion object {
-        private val CONSUMED = Any()
+        private val CONSUMED = Closed(null)
     }
 }

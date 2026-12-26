@@ -19,7 +19,11 @@ actual interface PlatformChannelReceiver<out T : Any> : ChannelState, AutoClosea
     fun take(): T? {
         while (true) {
             val value = poll()
-            if (value != null || isClosed) return value
+            if (value != null) return value
+
+            // Re-poll after observing closure: a producer may have offered the final value after the first poll.
+            if (isClosed) return poll()
+
             notificationHandle.waitWithParking()
         }
     }

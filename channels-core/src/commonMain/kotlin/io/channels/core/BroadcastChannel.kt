@@ -16,7 +16,7 @@ class BroadcastChannel<T : Any>(
     private val id = atomic(0)
     private val idToSubscription = ConcurrentMutableMap<Int, Channel<T>>()
     private val subscriptions: AtomicRef<List<Channel<T>>> = atomic(emptyList())
-    private val closed = atomic(false)
+    private val closed = atomic<Closed?>(null)
 
     @Volatile
     private var seqLock = 0
@@ -34,7 +34,7 @@ class BroadcastChannel<T : Any>(
 
         // if the broadcast channel is closed, close the receiver as well
         if (isClosed) {
-            ret.close()
+            ret.close(closeCause)
         } else {
             idToSubscription[id] = ret
             subscriptions.update { it + ret }
@@ -69,8 +69,14 @@ class BroadcastChannel<T : Any>(
     /**
      * Closes all subscribed channels, blocking until all channels are closed.
      * */
-    override fun close() {
-        if (closed.compareAndSet(false, true)) {
+    override fun close() = close(null)
+
+    /**
+     * Closes all subscribed channels with [cause], blocking until all channels are closed. Later subscribers get the
+     * same cause.
+     * */
+    override fun close(cause: Throwable?) {
+        if (closed.compareAndSet(null, Closed(cause))) {
             while (true) {
                 val seq = seqLock
                 if (seq and 1 != 0) {
@@ -80,7 +86,7 @@ class BroadcastChannel<T : Any>(
                 // need to use for-each iterator in case elements get removed
                 val subscriptions = this@BroadcastChannel.subscriptions.value
                 for (sub in subscriptions) {
-                    sub.close()
+                    sub.close(cause)
                 }
 
                 if (seq == seqLock) {
@@ -91,7 +97,10 @@ class BroadcastChannel<T : Any>(
     }
 
     override val isClosed: Boolean
-        get() = closed.value
+        get() = closed.value != null
+
+    override val closeCause: Throwable?
+        get() = closed.value?.cause
 
     /**
      * Current number of subscribers.

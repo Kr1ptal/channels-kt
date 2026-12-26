@@ -2,6 +2,7 @@ package io.channels.core
 
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.types.shouldBeSameInstanceAs
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.ThreadFactory
@@ -122,6 +123,20 @@ class BlockingChannelTest : FunSpec({
         channel.take() shouldBe null
     }
 
+    test("take drains an offer followed by close after the empty poll") {
+        val receiver = offeringAndClosingAfterEmptyPoll()
+
+        receiver.take() shouldBe "hello"
+        receiver.take() shouldBe null
+    }
+
+    test("forEach drains an offer followed by close after the empty poll") {
+        val elements = mutableListOf<String>()
+        offeringAndClosingAfterEmptyPoll().map { it.uppercase() }.forEach { elements.add(it) }
+
+        elements shouldBe listOf("HELLO")
+    }
+
     test("forEach processes elements until close") {
         val channel = QueueChannel.mpscBounded<String>(2)
         val elements = mutableListOf<String>()
@@ -213,5 +228,39 @@ class BlockingChannelTest : FunSpec({
             receiver.take() shouldBe "hello"
             producer.join()
         }
+
+        test("$name blocking strategy drains an offer followed by close after the empty poll") {
+            wrap(offeringAndClosingAfterEmptyPoll()).let {
+                it.take() shouldBe "hello"
+                it.take() shouldBe null
+            }
+        }
+
+        test("$name blocking strategy drains a channel closed with a cause and exposes it") {
+            val cause = IllegalStateException("failed")
+            val channel = QueueChannel.spscUnbounded<String>()
+            val receiver = wrap(channel.map { it.uppercase() }).filter { true }
+            val elements = mutableListOf<String>()
+            val producer = thread {
+                channel.offer("hello")
+                channel.offer("world")
+                channel.close(cause)
+            }
+
+            receiver.forEach { elements.add(it) }
+
+            producer.join()
+            elements shouldBe listOf("HELLO", "WORLD")
+            receiver.take() shouldBe null
+            receiver.closeCause shouldBeSameInstanceAs cause
+        }
     }
 })
+
+private fun offeringAndClosingAfterEmptyPoll(): ChannelReceiver<String> {
+    val channel = QueueChannel.spscUnbounded<String>()
+    return AfterEmptyPollReceiver(channel) {
+        channel.offer("hello")
+        channel.close()
+    }
+}

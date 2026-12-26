@@ -71,3 +71,24 @@ channel.forEachSuspend { element ->
     println(element)
 }
 ```
+
+### Closing with a cause
+
+A sender can say why it closed a channel. Closing with a cause doesn't change how the channel is consumed: remaining
+elements are still delivered, then consumption ends normally and the cause can be read from `closeCause`. It is `null`
+if the channel is open or was closed with a plain `close()`.
+
+```kotlin
+val channel = QueueChannel.mpscUnbounded<Int>()
+channel.offer(1)
+channel.close(IllegalStateException("producer failed"))
+
+channel.forEachSuspend { element ->
+    println(element)
+}
+channel.closeCause?.let { println("closed because of $it") }
+```
+
+Operators, blocking strategies and `BroadcastChannel` subscribers return the cause of the channel they come from. The
+coroutine adapters `asFlow()` and `asCoroutineReceiver()` fail with the cause after the remaining elements. Closing a
+`OneShotChannel`, with or without a cause, discards an element that was not received yet.
