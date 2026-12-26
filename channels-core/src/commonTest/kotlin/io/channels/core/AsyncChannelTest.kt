@@ -234,7 +234,7 @@ class AsyncChannelTest : FunSpec({
 })
 
 /** Simulates a producer acting immediately after the receiver's unsuccessful poll. */
-private class AfterEmptyPollReceiver<T : Any>(
+internal class AfterEmptyPollReceiver<T : Any>(
     private val delegate: ChannelReceiver<T>,
     private val afterEmptyPoll: () -> Unit,
 ) : ChannelReceiver<T> {

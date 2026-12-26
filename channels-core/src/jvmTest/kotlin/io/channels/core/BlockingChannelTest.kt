@@ -122,6 +122,20 @@ class BlockingChannelTest : FunSpec({
         channel.take() shouldBe null
     }
 
+    test("take drains an offer followed by close after the empty poll") {
+        val receiver = offeringAndClosingAfterEmptyPoll()
+
+        receiver.take() shouldBe "hello"
+        receiver.take() shouldBe null
+    }
+
+    test("forEach drains an offer followed by close after the empty poll") {
+        val elements = mutableListOf<String>()
+        offeringAndClosingAfterEmptyPoll().map { it.uppercase() }.forEach { elements.add(it) }
+
+        elements shouldBe listOf("HELLO")
+    }
+
     test("forEach processes elements until close") {
         val channel = QueueChannel.mpscBounded<String>(2)
         val elements = mutableListOf<String>()
@@ -213,5 +227,20 @@ class BlockingChannelTest : FunSpec({
             receiver.take() shouldBe "hello"
             producer.join()
         }
+
+        test("$name blocking strategy drains an offer followed by close after the empty poll") {
+            wrap(offeringAndClosingAfterEmptyPoll()).let {
+                it.take() shouldBe "hello"
+                it.take() shouldBe null
+            }
+        }
     }
 })
+
+private fun offeringAndClosingAfterEmptyPoll(): ChannelReceiver<String> {
+    val channel = QueueChannel.spscUnbounded<String>()
+    return AfterEmptyPollReceiver(channel) {
+        channel.offer("hello")
+        channel.close()
+    }
+}

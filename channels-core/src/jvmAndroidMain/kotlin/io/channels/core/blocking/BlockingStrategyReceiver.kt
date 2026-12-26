@@ -25,7 +25,11 @@ class BlockingStrategyReceiver<T : Any>(
     override fun take(): T? {
         while (true) {
             val value = delegate.poll()
-            if (value != null || delegate.isClosed) return value
+            if (value != null) return value
+
+            // Re-poll after observing closure: a producer may have offered the final value after the first poll.
+            if (delegate.isClosed) return delegate.poll()
+
             waitFunction(notificationHandle)
         }
     }
