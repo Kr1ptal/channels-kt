@@ -2,11 +2,15 @@ package io.channels.core
 
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.shouldBe
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeout
 
 class BroadcastChannelTest : FunSpec({
     test("elements are broadcast to all subscribers") {
@@ -120,6 +124,34 @@ class BroadcastChannelTest : FunSpec({
         }
     }
 
+    test("close returns after concurrent subscribes and closes every subscriber") {
+        repeat(200) {
+            val channel = BroadcastChannel.mpscUnbounded<String>()
+            val receivers = List(4) {
+                async(Dispatchers.Default) { List(50) { channel.subscribe() } }
+            }.awaitAll().flatten()
+
+            closeWithTimeout(channel)
+
+            receivers.count { !it.isClosed } shouldBe 0
+            channel.size shouldBe 0
+        }
+    }
+
+    test("close racing with concurrent subscribes closes every subscriber") {
+        repeat(500) {
+            val channel = BroadcastChannel.mpscUnbounded<String>()
+            val subscribers = List(4) {
+                async(Dispatchers.Default) { List(20) { channel.subscribe() } }
+            }
+
+            closeWithTimeout(channel)
+
+            subscribers.awaitAll().flatten().count { !it.isClosed } shouldBe 0
+            channel.size shouldBe 0
+        }
+    }
+
     test("unbounded channel accepts all offers for all subscribers") {
         val channel = BroadcastChannel.mpscUnbounded<String>()
         val receiver1 = channel.subscribe()
@@ -135,3 +167,9 @@ class BroadcastChannelTest : FunSpec({
         }
     }
 })
+
+/** Closes [channel] outside the test's scope, so that a close that never returns fails the test instead of hanging it. */
+private suspend fun closeWithTimeout(channel: BroadcastChannel<*>) {
+    val closing = CoroutineScope(Dispatchers.Default).launch { channel.close() }
+    withTimeout(5_000) { closing.join() }
+}
