@@ -9,7 +9,7 @@ plugins {
 
 allprojects {
     group = "io.kriptal.channels"
-    version = "2.0.1-SNAPSHOT"
+    version = "2.1.0"
 }
 
 jreleaser {

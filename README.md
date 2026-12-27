@@ -41,7 +41,7 @@ repositories {
 
 dependencies {
     // Define a BOM and its version
-    implementation(platform("io.kriptal.channels:channels-bom:2.0.0"))
+    implementation(platform("io.kriptal.channels:channels-bom:2.1.0"))
 
     // For the latest snapshot (requires the snapshot repository above)
     // implementation(platform("io.kriptal.channels:channels-bom:2.0.1-SNAPSHOT"))
